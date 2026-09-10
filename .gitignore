@@ -8,3 +8,6 @@ dsh-deploy/.env
 
 # IDE 配置
 .idea/
+
+# macOS
+.DS_Store
