@@ -1,0 +1,13 @@
+services:
+  dsh:
+    image: alliot/deepseek-harness:latest
+    container_name: dsh
+    ports:
+      - "127.0.0.1:3080:3080"
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      # 1panel 类改用 DSH_HOME=/data/dsh
+    volumes:
+      - ~/.dsh:/home/node/.dsh          # 配置持久化
+      - ~/deepseek-workspace:/workspace # 工作区
+    restart: unless-stopped
