@@ -1,19 +1,17 @@
 services:
   dsh:
-    image: alliot/deepseek-harness:latest
+    # smanx 镜像:内置 Node 反代(3080->3079),自动改写 Origin/Host 并放开 loopback 判定,
+    # 远程(frp/NPM)访问无需 DSH_TRUSTED_HOSTS;认证仍由 frp 层 Basic Auth 承担
+    image: smanx/deepseek-harness:latest
     container_name: dsh
     ports:
       - "127.0.0.1:3080:3080"
+    working_dir: /workspace             # agent shell cwd(镜像默认 /app)
     environment:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
-      # frp/NPM 反代远程访问:信任的浏览器 authority(防 DNS rebinding 白名单,非认证机制)
-      DSH_TRUSTED_HOSTS: ${DSH_TRUSTED_HOSTS:-}
-      # 允许受信 Host 访问 settings/credentials/llm 接口(前提:反代已有认证,frp 层已配 httpUser/httpPassword)
-      DSH_ALLOW_REMOTE_CONFIGURATION: ${DSH_ALLOW_REMOTE_CONFIGURATION:-0}
       # UI 文件浏览器默认根目录 = HOME,改到 /workspace 使新建文件直接落宿主机工作区
       HOME: /workspace
     volumes:
-      - ~/.dsh:/home/node/.dsh          # 配置持久化(原路径保留)
-      - ~/.dsh:/workspace/.dsh          # HOME 改到 /workspace 后 dsh 配置的新位置
+      - ~/.dsh:/workspace/.dsh          # dsh 配置(= $HOME/.dsh)
       - ~/deepseek-workspace:/workspace # 工作区
     restart: unless-stopped
