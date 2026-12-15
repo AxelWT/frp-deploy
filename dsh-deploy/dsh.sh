@@ -18,9 +18,34 @@ Commands:
   restart         重启容器
   status          查看容器状态 + 健康检查
   logs            跟踪日志 (Ctrl+C 退出)
-  update          拉取最新镜像并重建 (镜像为 latest 标签)
+  update          升级: 拉取指定镜像版本 + 升级插件到最新 + 重建容器
+  upgrade-plugins 只把 profile 里的插件升级到最新兼容版本(容器需在运行)
   clean           停止并删除容器 (保留配置与镜像)
 EOF
+}
+
+# 把容器内 profile 的插件升级到最新版本。
+# dsh 的插件通过 pnpm 安装在 profile 目录(~/.dsh/profiles/web)。
+# 不升级的话, 新版 dsh 会因 peer 不匹配跳过旧版插件。
+upgrade_plugins() {
+    if ! check_running; then
+        echo "错误: 容器未运行,无法升级插件,请先 $0 start" >&2
+        exit 1
+    fi
+    # 镜像里没装 pnpm,通过 corepack 启用(按需下载,失败不致命)
+    docker exec "$NAME" sh -c 'corepack enable pnpm 2>/dev/null || true'
+
+    # 从 profile 的 package.json 读出所有插件目录,逐个安装 latest 并保留 bundles 列表不变。
+    # 镜像里的 pnpm 是新版,store 路径与旧版不兼容,先带 --store-dir 对账一次(v10),
+    # 之后 add 才能用同一 store(否则报 ERR_PNPM_UNEXPECTED_STORE)。
+    docker exec "$NAME" sh -c '
+        set -e
+        cd /workspace/.dsh/profiles/web
+        pnpm install --store-dir /workspace/.dsh/.pnpm-store/v10 >/dev/null 2>&1 || true
+        pkgs=$(node -e "const p=require(\"./package.json\");console.log(Object.keys(p.dependencies||{}).map(x=>x+\"@latest\").join(\" \"))")
+        pnpm add --store-dir /workspace/.dsh/.pnpm-store/v10 $pkgs 2>&1 | tail -20
+    '
+    echo "插件已升级。"
 }
 
 check_running() {
@@ -62,8 +87,13 @@ case "${1:-}" in
         ;;
     update)
         $COMPOSE pull
-        $COMPOSE up -d
+        # 先重建容器(确保跑的是新镜像), 再升级插件
+        $COMPOSE up -d --force-recreate
+        upgrade_plugins
         echo "升级完成。"
+        ;;
+    upgrade-plugins)
+        upgrade_plugins
         ;;
     clean)
         $COMPOSE down

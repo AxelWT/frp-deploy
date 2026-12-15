@@ -2,7 +2,9 @@ services:
   dsh:
     # smanx 镜像:内置 Node 反代(3080->3079),自动改写 Origin/Host 并放开 loopback 判定,
     # 远程(frp/NPM)访问无需 DSH_TRUSTED_HOSTS;认证仍由 frp 层 Basic Auth 承担
-    image: smanx/deepseek-harness:latest
+    # 镜像内 dsh 版本 = 镜像 tag; 需要升级时改这里的版本号,再执行 ./dsh.sh update 重建容器
+    # (仅 pull 不会生效: 容器仍跑旧镜像里的旧版 dsh)
+    image: smanx/deepseek-harness:0.3.0-rc.2
     container_name: dsh
     ports:
       - "127.0.0.1:3080:3080"
