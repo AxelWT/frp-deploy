@@ -489,6 +489,7 @@ cd chrome-deploy
 | Chrome 无视频/音频 | Selkies(WebCodecs)要求安全上下文,公网必须走 `https://`,确认 NPM 已配 SSL 证书 |
 | Chrome 中文输入丢字/连打几字只上屏最后一个 | Selkies 2.0 键盘事件通道对本地输入法组词(composition)转发的已知缺陷,上游重构中(selkies-project/selkies #214)。**方案:容器内 fcitx5 拼音直接打中文(默认已装,见 Part 4)**——本地输入法切英文 → 远端直接按键打拼音(ASCII 键事件通道可靠,候选框在远端渲染),单 Shift 切中英文。备用:①侧栏键盘按钮本地组词注入 ②本地打好中文复制,远端 Cmd+V 粘贴(剪贴板同步默认开启,Mac 的 Cmd 可直接当 Ctrl 用) |
 | 远端打不出中文(无候选框/只上英文字母) | 1. DOCKER_MODS 装包需 1-2 分钟,容器重启后稍等再测(`docker exec chromium pgrep fcitx5` 应有 PID);2. `CHROME_CLI` 必须含 `--enable-wayland-ime`,否则 Chromium 不接 Wayland 输入法;3. 默认中文模式依赖入库骨架文件 `config/.config/fcitx5/config` 的 `[Behavior] ActiveByDefault=True`,勿删;4. 单 Shift 会切到英文态,再单 Shift 切回中文 |
+| Chrome 远程访问卡顿(画面糊/延迟大/时好时坏) | 先定位瓶颈:**本镜像内置默认已是 H.264 视频流**(`encoder=h264enc`、`video_streaming_mode=true` 都是默认值),`docker logs chromium` 应看到 `encoder h264enc`;只有出现 `jpeg` 才需要查这两个 env 是否被改坏——不要把编码器当主因折腾。真正的两个原因:①**码率无上限**:默认 `rate_control_mode=crf`(恒定质量)在复杂画面会把码率冲过链路容量,compose/.env 已设 `SELKIES_RATE_CONTROL_MODE=cbr,crf` + `SELKIES_VIDEO_BITRATE=3000,500-6000` + `SELKIES_FRAMERATE=30,8-60`,改回 `crf` 或调高上限会重现卡顿;②**云服务器公网带宽是硬天花板**(视频流量走一遍 frpc 隧道),会话内把侧栏分辨率降到 ~1600×1000 可大幅缓解;另:Mac 开 Clash TUN 时 frpc 隧道流量被代理劫持会抖动,给 frps 服务器 IP 加 `IP-CIDR,<ip>/32,DIRECT`;仍不满意只能升带宽或桌面端改用 frpc-visitor P2P 直连 |
 | 编辑 `frpc.toml` 后 `./frpc.sh reload` 报 `no such file or directory` | Docker 单文件 bind mount 的 stale-inode 问题:编辑器原子替换文件后,容器内挂载仍指向旧 inode(`ls` 看得到但 `open` 失败)。执行 `cd frpc && docker compose up -d --force-recreate` 重建容器,配置会在启动时重新加载 |
 
 ## ⚠️ Notes / 注意事项

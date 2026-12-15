@@ -22,6 +22,14 @@ services:
       - GTK_IM_MODULE=fcitx   # GTK 应用走 fcitx 前端
       - QT_IM_MODULE=fcitx
       - XMODIFIERS=@im=fcitx
+      # --- 流媒体管线:编码器 + 码率控制(值来自 .env,下方 default 与 .env.example 一致) ---
+      # 本镜像内置默认就是 H.264 视频流(encoder=h264enc / video_streaming_mode=true),这两个仅显式钉死;
+      # 卡顿的真凶是码率控制:默认 crf(恒定质量)无码率上限,复杂画面会冲过链路容量 -> 改投 cbr + 码率上限
+      - SELKIES_ENCODER=${SELKIES_ENCODER:-h264enc}                          # 无 nvenc/vaapi 走软编 x264;锁死避免误选 Chrome 不解码的 h265
+      - SELKIES_VIDEO_STREAMING_MODE=${SELKIES_VIDEO_STREAMING_MODE:-true}  # true=视频编码(Turbo);false=回退逐帧 JPEG
+      - SELKIES_RATE_CONTROL_MODE=${SELKIES_RATE_CONTROL_MODE:-cbr,crf}     # 首个=默认(cbr 恒定码率);侧栏仍可切回 crf
+      - SELKIES_VIDEO_BITRATE=${SELKIES_VIDEO_BITRATE:-3000,500-6000}       # 初始 3000kbps,可调上限 6000kbps(对齐云带宽)
+      - SELKIES_FRAMERATE=${SELKIES_FRAMERATE:-30,8-60}                     # 初始 30fps,侧栏可调至 60
     volumes:
       - ./config:/config       # 浏览器 profile/下载持久化,可直接在 Finder 访问
     ports:
