@@ -3,8 +3,8 @@ services:
     build:
       context: .
       args:
-        PI_WEB_VERSION: 0.10.7
-    image: local/pi-web:0.10.7
+        PI_WEB_VERSION: 0.10.8
+    image: local/pi-web:0.10.8
     container_name: pi-web
     restart: unless-stopped
     ports:
