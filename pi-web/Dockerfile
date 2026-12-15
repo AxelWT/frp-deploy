@@ -4,13 +4,14 @@ FROM node:22-alpine
 ARG PI_WEB_VERSION=latest
 
 # node-pty 无 linux/arm64 prebuild,需 node-gyp 现场编译,依赖 python3/make/g++
-# apk 换清华源、npm 换 npmmirror,避免默认源在国内网络极慢
+# apk 换清华源、npm 优先 npmmirror(国内加速);npmmirror 未同步该版本时回退官方源
 # bash: 终端功能默认 shell 为 bash,Alpine 基础镜像不带
 # openssh-client: mac-shell 终端通过 SSH 连回 Mac 宿主机
 RUN sed -i 's#https://dl-cdn.alpinelinux.org#https://mirrors.tuna.tsinghua.edu.cn#g' /etc/apk/repositories \
  && apk add --no-cache libstdc++ bash openssh-client \
  && apk add --no-cache --virtual .build-deps python3 make g++ \
- && npm install -g @axello/pi-web@${PI_WEB_VERSION} --registry=https://registry.npmmirror.com \
+ && (npm install -g @axello/pi-web@${PI_WEB_VERSION} --registry=https://registry.npmmirror.com \
+     || npm install -g @axello/pi-web@${PI_WEB_VERSION} --registry=https://registry.npmjs.org) \
  && mkdir -p /root/.pi /root/.pi-web \
  && apk del .build-deps
 
