@@ -1,3 +1,52 @@
 #!/bin/bash
 fcitx5 -d
+# --- Selkies 前端中文输入补丁: 在 Chrome 启动前把 composition 一次性提交的修复套到
+# selkies-core 副本上(容器重建/升级后自动重打;已打过则跳过) ---
+patch_selkies_core() {
+  local f="$1"
+  [ -f "$f" ] || return 0
+  grep -q "_compositionGuard" "$f" && return 0
+  grep -q '_guac_markEvent(e)&&(this.isComposing=!0,this.compositionString=``,this._lastTextInputCommit=null,this._pendingChord=null)}' "$f" || return 0
+  if [ -w "$f" ]; then
+    python3 - "$f" <<'PY' || true
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+def rep(old, new):
+    global s
+    if s.count(old) == 1:
+        s = s.replace(old, new)
+rep("this._assistTyped=``,this._assistComposing=!1,this._activeTouches=new Map",
+    "this._assistTyped=``,this._assistComposing=!1,this._compositionGuard=typeof window<`u`&&window.__SELKIES_STREAMING_MODE__===`websockets`,this._activeTouches=new Map")
+rep("this.isComposing=!1,this.compositionString=``,this._pendingChord=null,",
+    "this.isComposing=!1,this._compSwallow=!1,this.compositionString=``,this._pendingChord=null,")
+rep("_compositionStart(e){this._guac_markEvent(e)&&(this.isComposing=!0,this.compositionString=``,this._lastTextInputCommit=null,this._pendingChord=null)}",
+    "_compositionStart(e){if(!this._guac_markEvent(e))return;this._compositionBase=this.element?this.element.value:``;if(this._compositionGuard){this._compSwallow=!0,this.isComposing=!0,this.compositionString=``,this._lastTextInputCommit=null,this._pendingChord=null;return}this.isComposing=!0,this.compositionString=``,this._lastTextInputCommit=null,this._pendingChord=null}")
+rep("_compositionUpdate(e){this._guac_markEvent(e)&&this.isComposing&&this._updateCompositionText(e.data)}",
+    "_compositionUpdate(e){if(!this._guac_markEvent(e))return;if(this._compositionGuard)return;this.isComposing&&this._updateCompositionText(e.data)}")
+rep("_compositionEnd(e){if(!this._guac_markEvent(e)||!this.isComposing)return;this._pendingChord!==null&&setTimeout(()=>this._flushPendingChord(),0);let t=this._lastTextInputCommit,n=t!==null&&t.data===e.data&&performance.now()-t.at<400;if(M.isLinux()&&M.hasTextInput()||!e.data||n){this._updateCompositionText(``),this.isComposing=!1,this.compositionString=``,this._clearCompositionHostSoon();return}this._updateCompositionText(e.data),this.isComposing=!1,this.compositionString=``,this._clearCompositionHostSoon()}",
+    "_compositionEnd(e){if(!this._guac_markEvent(e))return;if(this._compositionGuard){this._compSwallow=!1,this.isComposing=!1,this.compositionString=``;let d=(this.element&&this.element.value)||``,b=this._compositionBase||``,out=e.data||``;d.startsWith(b)?out=d.slice(b.length):d.length>0&&(out=d);out&&(this._lastTextInputCommit={data:out,at:performance.now()},this._typeText(out));this._clearCompositionHostSoon();return}if(!this.isComposing)return;this._pendingChord!==null&&setTimeout(()=>this._flushPendingChord(),0);let t=this._lastTextInputCommit,n=t!==null&&t.data===e.data&&performance.now()-t.at<400;if(M.isLinux()&&M.hasTextInput()||!e.data||n){this._updateCompositionText(``),this.isComposing=!1,this.compositionString=``,this._clearCompositionHostSoon();return}this._updateCompositionText(e.data),this.isComposing=!1,this.compositionString=``,this._clearCompositionHostSoon()}")
+rep("this._chordKeySent=!1,this._releaseDesyncedModifiers(t);let n=P.getKeyCode(t);",
+    "if(this._compositionGuard&&(this.isComposing||t.isComposing||t.keyCode===229)){F(t);return}this._chordKeySent=!1,this._releaseDesyncedModifiers(t);let n=P.getKeyCode(t);")
+rep("_handleKeyUp(e){if(this._targetHasClass(e.target,we)||!this._guac_markEvent(e))return;F(e);",
+    "_handleKeyUp(e){if(this._targetHasClass(e.target,we)||!this._guac_markEvent(e))return;if(this._compositionGuard&&(this._compSwallow||this.isComposing)){F(e);return}F(e);")
+rep("_handleTextInput(e){e.data&&(this._chordEchoPending()||(this._typeText(e.data),this._lastTextInputCommit={data:e.data,at:performance.now()},this._clearCompositionHostSoon()))}",
+    "_handleTextInput(e){if(!e.data)return;if(this._compositionGuard&&(this._compSwallow||this.isComposing))return;if(this._chordEchoPending())return;if(this._compositionGuard&&this._lastTextInputCommit!==null&&this._lastTextInputCommit.data===e.data&&performance.now()-this._lastTextInputCommit.at<400)return;this._typeText(e.data),this._lastTextInputCommit={data:e.data,at:performance.now()},this._clearCompositionHostSoon()}")
+# 回退(detach)时清掉 composition 状态,避免切走卡住
+rep("this.send(`kr`),this.resetKeyboard(),this._activeTouches.clear()",
+    "this.send(`kr`),this._compSwallow=!1,this.isComposing=!1,this.resetKeyboard(),this._activeTouches.clear()")
+open(p, "w", encoding="utf-8").write(s)
+PY
+  fi
+}
+# 已解包到 /tmp 的静态副本、/usr/share/selkies 下的副本、pip 包内副本,全部打上;
+# 若均无权写(非 root),忽略——下次容器重启时由 root 钩子处理
+for f in /tmp/selkies_web*/assets/selkies-core-BbKps5RD.js \
+         /usr/share/selkies/web/assets/selkies-core-BbKps5RD.js \
+         /usr/share/selkies/web/src/selkies-core.js \
+         /usr/share/selkies/selkies-dashboard/assets/selkies-core-BbKps5RD.js \
+         /usr/share/selkies/selkies-dashboard/src/selkies-core.js \
+         /lsiopy/lib/python3.13/site-packages/selkies/selkies_web/assets/selkies-core-BbKps5RD.js; do
+  patch_selkies_core "$f"
+done
 wrapped-chromium ${CHROME_CLI}
