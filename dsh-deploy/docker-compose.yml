@@ -13,7 +13,9 @@ services:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
       # UI 文件浏览器默认根目录 = HOME,改到 /workspace 使新建文件直接落宿主机工作区
       HOME: /workspace
+    # 工作区 = ~/PycharmProjects。HOME=/workspace,所以 agent 的 dotfiles(.npm/.cache/.ssh/.gitconfig)也落在这里。
+    # 不要直接挂 ~:容器以 root 运行且经 frp 公网暴露,会把 ~/.ssh 和各 AI 工具凭证暴露给 agent
     volumes:
-      - ~/.dsh:/workspace/.dsh          # dsh 配置(= $HOME/.dsh)
-      - ~/deepseek-workspace:/workspace # 工作区
+      - ~/PycharmProjects:/workspace  # 工作区
+      - ~/.dsh:/workspace/.dsh        # dsh 配置(= $HOME/.dsh)
     restart: unless-stopped
