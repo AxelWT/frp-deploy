@@ -18,7 +18,7 @@ Commands:
   restart         重启容器
   status          查看容器状态 + 健康检查
   logs            跟踪日志 (Ctrl+C 退出)
-  update          升级: 拉取指定镜像版本 + 升级插件到最新 + 重建容器
+  update          升级: 按 Dockerfile 重建镜像(拉最新基础镜像) + 重建容器 + 升级插件到最新
   upgrade-plugins 只把 profile 里的插件升级到最新兼容版本(容器需在运行)
   clean           停止并删除容器 (保留配置与镜像)
 EOF
@@ -86,10 +86,12 @@ case "${1:-}" in
         $COMPOSE logs -f
         ;;
     update)
-        $COMPOSE pull
+        # 镜像 = smanx 基础镜像 + Dockerfile 里的工具层; --pull 保证基础镜像取最新
+        $COMPOSE build --pull
         # 先重建容器(确保跑的是新镜像), 再升级插件
         $COMPOSE up -d --force-recreate
         upgrade_plugins
+        docker image prune -f >/dev/null   # 清掉被替换的旧镜像层
         echo "升级完成。"
         ;;
     upgrade-plugins)

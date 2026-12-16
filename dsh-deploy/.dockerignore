@@ -1,0 +1,2 @@
+# 构建上下文不含 API key(Dockerfile 没有 COPY,这里只是兜底)
+.env
