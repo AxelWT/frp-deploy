@@ -304,7 +304,7 @@ frp-deploy/
 
 > 在浏览器里直接操作的完整 Chrome(苹果 Silicon 原生 arm64 镜像,Selkies 网页串流,支持剪贴板同步/文件上传/音频),经 frp 暴露到公网。
 >
-> **中文输入**:Selkies 键盘事件通道转发本地输入法组词会丢字(上游已知缺陷,见故障排查表)。容器已内置 fcitx5 拼音——compose 的 `DOCKER_MODS`/`INSTALL_PACKAGES` 在启动时自动安装,`config/.config/labwc/autostart` 自启 fcitx5,`config/.config/fcitx5/profile` 预置拼音,`config/.config/fcitx5/config` 预设"默认中文模式 + 单击左 Shift 切换"(两个骨架文件已入库,见注意事项)。**先把本地 Mac 输入法切到英文**再连远端:每个输入框默认就是拼音模式,直接按键打拼音,候选框在远端渲染;**单击左 Shift** 切英文,再单击切回中文。`Ctrl+Space` 会被 macOS 本地截胡用于切换输入源,远端收不到,勿用。
+> **中文输入**:Selkies 键盘事件通道转发本地输入法组词会丢字(上游已知缺陷,见故障排查表)。容器已内置 fcitx5 拼音——compose 的 `DOCKER_MODS`/`INSTALL_PACKAGES` 在启动时自动安装,`config/.config/labwc/autostart` 自启 fcitx5,`config/.config/fcitx5/profile` 预置拼音,`config/.config/fcitx5/config` 预设"默认中文模式 + 三个切换键"(两个骨架文件已入库,见注意事项)。**先把本地 Mac 输入法切到英文**再连远端:每个输入框默认就是拼音模式,直接按键打拼音,候选框在远端渲染;**`Shift + Space`**(主切换键,经 Selkies 网页流转发不会被子系统拦截)切英文,再按切回中文;另外 `Super + Space` 也可用,`单击左 Shift` 作备用。`Ctrl+Space` 会被 macOS 本地截胡用于切换输入源,远端收不到,**勿用**。
 
 1. **配置凭据并启动**:
 
@@ -488,7 +488,7 @@ cd chrome-deploy
 | Chrome 用约 1 分钟断流/黑屏 | NPM websocket 超时未加长,在 Proxy Host 的 Advanced 加 `proxy_read_timeout 86400s;`(见 NPM 章节) |
 | Chrome 无视频/音频 | Selkies(WebCodecs)要求安全上下文,公网必须走 `https://`,确认 NPM 已配 SSL 证书 |
 | Chrome 中文输入丢字/连打几字只上屏最后一个 | Selkies 2.0 键盘事件通道对本地输入法组词(composition)转发的已知缺陷(逐键 diff 成 kd/ku、提交时 Linux 分支又丢掉最后一跳)。**已修**:`config/.config/labwc/autostart` 在启动 Chromium 前用 root 给容器内所有 `selkies-core-*.js` 副本打补丁——组词期间吞掉按键,`compositionend` 时把提交串一次性 `kd/ku` 发出去;容器重建/升级后自动重打(已打过则跳过)。另外仍可用容器内 fcitx5 拼音(默认已装,见 Part 4):本地输入法切英文 → 远端直接打拼音。备用:①侧栏键盘按钮 ②本地打好中文复制,远端 Cmd+V 粘贴 |
-| 远端打不出中文(无候选框/只上英文字母) | 1. DOCKER_MODS 装包需 1-2 分钟,容器重启后稍等再测(`docker exec chromium pgrep fcitx5` 应有 PID);2. `CHROME_CLI` 必须含 `--enable-wayland-ime`,否则 Chromium 不接 Wayland 输入法;3. 默认中文模式依赖入库骨架文件 `config/.config/fcitx5/config` 的 `[Behavior] ActiveByDefault=True`,勿删;4. 单 Shift 会切到英文态,再单 Shift 切回中文 |
+| 远端打不出中文(无候选框/只上英文字母) | 1. DOCKER_MODS 装包需 1-2 分钟,容器重启后稍等再测(`docker exec chromium pgrep fcitx5` 应有 PID);2. `CHROME_CLI` 必须含 `--enable-wayland-ime`,否则 Chromium 不接 Wayland 输入法;3. 默认中文模式依赖入库骨架文件 `config/.config/fcitx5/config` 的 `[Behavior] ActiveByDefault=True`,勿删;4. 切英文按 `Shift + Space`(或 `Super + Space`,单 Shift 也行);改完 `config` 需重启 chrome 容器 |
 | Chrome 远程访问卡顿(画面糊/延迟大/时好时坏) | 先定位瓶颈:**本镜像内置默认已是 H.264 视频流**(`encoder=h264enc`、`video_streaming_mode=true` 都是默认值),`docker logs chromium` 应看到 `encoder h264enc`;只有出现 `jpeg` 才需要查这两个 env 是否被改坏——不要把编码器当主因折腾。真正的两个原因:①**码率无上限**:默认 `rate_control_mode=crf`(恒定质量)在复杂画面会把码率冲过链路容量,compose/.env 已设 `SELKIES_RATE_CONTROL_MODE=cbr,crf` + `SELKIES_VIDEO_BITRATE=3000,500-6000` + `SELKIES_FRAMERATE=30,8-60`,改回 `crf` 或调高上限会重现卡顿;②**云服务器公网带宽是硬天花板**(视频流量走一遍 frpc 隧道),会话内把侧栏分辨率降到 ~1600×1000 可大幅缓解;另:Mac 开 Clash TUN 时 frpc 隧道流量被代理劫持会抖动,给 frps 服务器 IP 加 `IP-CIDR,<ip>/32,DIRECT`;仍不满意只能升带宽或桌面端改用 frpc-visitor P2P 直连 |
 | 编辑 `frpc.toml` 后 `./frpc.sh reload` 报 `no such file or directory` | Docker 单文件 bind mount 的 stale-inode 问题:编辑器原子替换文件后,容器内挂载仍指向旧 inode(`ls` 看得到但 `open` 失败)。执行 `cd frpc && docker compose up -d --force-recreate` 重建容器,配置会在启动时重新加载 |
 
@@ -510,3 +510,4 @@ cd chrome-deploy
 - **frpc admin UI 不暴露公网**:模板已移除把 7400 端口反代到公网的 `[[proxies]]`,admin UI 仅本地访问。如确需远程热重载,请用 SSH 隧道而非公网反代。frpc-visitor 的端口映射已加 `127.0.0.1:` 前缀,LAN 不可达。
 - **chrome-deploy 双层同密鉴权**:容器层 `CUSTOM_USER/PASSWORD` 与 frp 层 `httpUser/httpPassword` 使用相同凭据,浏览器只输一次密码同时通过两层(与 pi-web 同款做法)。容器内会话自带终端且 sudo 免密,凭据务必够强。
 - **chrome-deploy/config/ 基本不入库**:该目录是浏览器 profile(含 Cookie/历史记录/下载),已被 `.gitignore` 排除;例外仅 3 个无敏感信息的输入法/自启骨架文件(`config/.config/fcitx5/config`、`config/.config/fcitx5/profile`、`config/.config/labwc/autostart`,经 `.gitignore` 负向豁免入库,新机器克隆后开箱即用中文输入)。chromium 端口只绑定 `127.0.0.1:3000`,LAN 不可达,公网仅经 frp 通道。
+- **chrome-deploy 中英文切换键**:`config/.config/fcitx5/config` 的 `[Hotkey] TriggerKeys` 显式配了 `Shift+space`(主)、`Control+space`、`Super+space` 三个键,`AltTriggerKeys=Shift_L` 作为单击左 Shift 备用。经 Selkies 网页流时 `Ctrl+Space` 会被 macOS 本地输入源快捷键截胡,所以主键用 `Shift+Space`。改完该文件需重启 chrome 容器生效。注意:骨架文件名是 `config`(没有 `.conf` 后缀),另建 `fcitx5/conf/config.conf` 不会被 fcitx5 读取。
